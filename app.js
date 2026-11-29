@@ -31,17 +31,16 @@ const INITIAL_CONTAINERS = [
     company: "OOCL",
     number: "CSNU8366233",
     note: "",
-    status: "בדרך לאשדוד",
-    eta: "25 בנובמבר 2026",
-    etaRaw: "2026-11-25T00:00:00.000Z",
-    vessel: "IONIA",
-    origin: "Xiamen (סין)",
-    lastCheck: new Date().toLocaleString('he-IL'),
-    source: "Terminal49"
+    status: "בדוק ידני",
+    eta: "",
+    etaRaw: "",
+    vessel: "",
+    origin: "",
+    lastCheck: null,
+    source: ""
   }
 ];
 
-const TRACKING_API = 'https://terminal49-api-key-request.vercel.app/api/track';
 const WHATSAPP_API = 'https://terminal49-api-key-request.vercel.app/api/whatsapp';
 
 // טעינה
@@ -305,49 +304,25 @@ function addWhatsappMessage(from, text) {
   }
 }
 
-// === מכולות ===
-async function checkContainer(container) {
-  try {
-    const url = `${TRACKING_API}?number=${encodeURIComponent(container.number)}&company=${encodeURIComponent(container.company)}`;
-    const res = await fetch(url);
-    const data = await res.json();
-
-    if (data.shipment) {
-      container.status = data.shipment.destination === 'Ashdod' ? 'בדרך לאשדוד' : (data.status || 'במעקב');
-      container.eta = data.shipment.etaAt ? new Date(data.shipment.etaAt).toLocaleDateString('he-IL') : 'לא ידוע';
-      container.etaRaw = data.shipment.etaAt || '';
-      container.vessel = data.shipment.vessel || '';
-      container.origin = data.shipment.origin || '';
-      container.source = 'Terminal49';
-    } else {
-      container.status = data.status || 'לא זמין';
-    }
-    container.lastCheck = new Date().toLocaleString('he-IL');
-  } catch (e) {
-    container.status = 'שגיאה בבדיקה';
-    container.lastCheck = new Date().toLocaleString('he-IL');
-  }
+// === מכולות - מעקב חינמי ===
+function getTrackingUrl(company, number) {
+  const n = encodeURIComponent(number);
+  const map = {
+    'OOCL': `https://www.oocl.com/eng/ourservices/eservices/cargotracking/Pages/cargotracking.aspx?blNumber=${n}`,
+    'MAERSK': `https://www.maersk.com/tracking/${n}`,
+    'MSC': `https://www.msc.com/track-a-shipment?trackingNumber=${n}`,
+    'ZIM': `https://www.zim.com/tools/track-a-shipment?consignment=${n}`,
+    'YANG MING': `https://www.yangming.com/e-service/track_trace/track_trace_cargo_tracking.aspx?blno=${n}`,
+    'ONE': `https://ecomm.one-line.com/ecom/CUP_HOM_3301.do?ctrCd=${n}`,
+    'HAPAG LLOYD': `https://www.hapag-lloyd.com/en/online-business/track/track-by-container-solution.html?container=${n}`,
+    'GREEN': `https://www.evergreen-line.com/emodal/cargotracking/cargotracking.jsp?blNumber=${n}`
+  };
+  return map[company.toUpperCase()] || `https://www.google.com/search?q=${n}+container+tracking`;
 }
 
-async function manualCheckAll() {
-  if (containers.length === 0) return alert('אין מכולות לבדיקה');
-  
-  const btn = document.querySelector('button[onclick="manualCheckAll()"]');
-  if (btn) btn.textContent = 'בודק...';
-  
-  for (const c of containers) {
-    c.status = 'בבדיקה...';
-  }
-  renderContainers();
-
-  for (const c of containers) {
-    await checkContainer(c);
-    saveContainers();
-    renderContainers();
-  }
-
-  if (btn) btn.textContent = 'בדוק עכשיו את כל המכולות';
-  alert('הבדיקה הסתיימה');
+function openTracking(company, number) {
+  const url = getTrackingUrl(company, number);
+  window.open(url, '_blank');
 }
 
 function addContainer() {
@@ -360,8 +335,8 @@ function addContainer() {
     company,
     number,
     note,
-    status: 'ממתין לבדיקה',
-    eta: 'לא ידוע',
+    status: 'בדוק ידני',
+    eta: '',
     etaRaw: '',
     vessel: '',
     origin: '',
@@ -389,22 +364,11 @@ function updateNote(id, value) {
   }
 }
 
-function parseEta(c) {
-  if (c.etaRaw) {
-    const d = new Date(c.etaRaw);
-    if (!isNaN(d.getTime())) return d.getTime();
-  }
-  return Infinity;
-}
-
 function renderContainers() {
   const container = document.getElementById('containerTable');
   if (!container) return;
 
-  // מיון: הקרוב ביותר ראשון
-  const sorted = [...containers].sort((a, b) => parseEta(a) - parseEta(b));
-
-  if (sorted.length === 0) {
+  if (containers.length === 0) {
     container.innerHTML = '<p style="color:#94a3b8;">אין מכולות</p>';
     return;
   }
@@ -416,23 +380,17 @@ function renderContainers() {
           <th>חברה</th>
           <th>מספר מכולה</th>
           <th>הערה</th>
-          <th>סטטוס</th>
-          <th>מועד געה</th>
-          <th>אונייה</th>
-          <th>נמל יציאה</th>
+          <th>מעקב</th>
           <th></th>
         </tr>
       </thead>
       <tbody>
-        ${sorted.map(c => `
+        ${containers.map(c => `
           <tr>
             <td><strong>${escapeHtml(c.company)}</strong></td>
             <td>${escapeHtml(c.number)}</td>
             <td><input class="note-input" value="${escapeHtml(c.note || '')}" placeholder="הערה..." onchange="updateNote(${c.id}, this.value)"></td>
-            <td>${escapeHtml(c.status || '')}</td>
-            <td>${escapeHtml(c.eta || 'לא ידוע')}</td>
-            <td>${escapeHtml(c.vessel || '')}</td>
-            <td>${escapeHtml(c.origin || '')}</td>
+            <td><button class="action-btn" style="background:#3b82f6;" onclick="openTracking('${escapeHtml(c.company)}', '${escapeHtml(c.number)}')">פתח מעקב</button></td>
             <td><button class="delete-btn" onclick="deleteContainer(${c.id})">מחק</button></td>
           </tr>
         `).join('')}

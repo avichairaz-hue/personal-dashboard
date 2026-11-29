@@ -304,7 +304,7 @@ function addWhatsappMessage(from, text) {
   }
 }
 
-// === מכולות - מעקב חינמי עם תאריך ידני ===
+// === מכולות ===
 function getTrackingUrl(company, number) {
   const n = encodeURIComponent(number);
   const map = {
@@ -325,13 +325,32 @@ function openTracking(company, number) {
   window.open(url, '_blank');
 }
 
+// פרסור תאריך גמיש: DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD
+function parseDateString(str) {
+  if (!str) return null;
+  str = str.trim();
+  // DD/MM/YYYY or DD-MM-YYYY
+  let m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (m) {
+    const d = new Date(m[3], m[2] - 1, m[1]);
+    if (!isNaN(d.getTime())) return d;
+  }
+  // YYYY-MM-DD
+  m = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  if (m) {
+    const d = new Date(m[1], m[2] - 1, m[3]);
+    if (!isNaN(d.getTime())) return d;
+  }
+  const d = new Date(str);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 function updateEta(id, value) {
   const c = containers.find(x => x.id === id);
   if (c) {
     c.eta = value;
-    // Try to parse for sorting
-    const d = new Date(value);
-    c.etaRaw = isNaN(d.getTime()) ? '' : d.toISOString();
+    const d = parseDateString(value);
+    c.etaRaw = d ? d.toISOString() : '';
     saveContainers();
     renderContainers();
   }
@@ -393,7 +412,7 @@ function renderContainers() {
     return;
   }
 
-  // Sort by nearest ETA first
+  // מיון: המוקדם ביותר ראשון
   const sorted = [...containers].sort((a, b) => parseEta(a) - parseEta(b));
 
   container.innerHTML = `
@@ -414,7 +433,7 @@ function renderContainers() {
             <td><strong>${escapeHtml(c.company)}</strong></td>
             <td>${escapeHtml(c.number)}</td>
             <td><input class="note-input" value="${escapeHtml(c.note || '')}" placeholder="הערה..." onchange="updateNote(${c.id}, this.value)"></td>
-            <td><input class="note-input" value="${escapeHtml(c.eta || '')}" placeholder="לדוגמה: 15/12/2026" onchange="updateEta(${c.id}, this.value)"></td>
+            <td><input class="note-input" value="${escapeHtml(c.eta || '')}" placeholder="15/12/2026" onchange="updateEta(${c.id}, this.value)"></td>
             <td><button class="action-btn" style="background:#3b82f6;" onclick="openTracking('${escapeHtml(c.company)}', '${escapeHtml(c.number)}')">פתח מעקב</button></td>
             <td><button class="delete-btn" onclick="deleteContainer(${c.id})">מחק</button></td>
           </tr>
